@@ -455,12 +455,16 @@ def accumulate_event(
 
     if event.type == "content_block_start":
         # TODO: check index
-        current_snapshot.content.append(
-            cast(
-                Any,  # Pydantic does not support generic unions at runtime
-                construct_type(type_=ParsedContentBlock, value=event.content_block.model_dump()),
-            ),
+        block = cast(
+            Any,  # Pydantic does not support generic unions at runtime
+            construct_type(type_=ParsedContentBlock, value=event.content_block.model_dump()),
         )
+        # Upstream may omit `text` on content_block_start for empty text blocks.
+        # `construct_type` bypasses validation and leaves `text` as None, which
+        # violates the schema's `text: str` once no deltas arrive to populate it.
+        if block.type == "text" and block.text is None:
+            block.text = ""
+        current_snapshot.content.append(block)
     elif event.type == "content_block_delta":
         content = current_snapshot.content[event.index]
         if event.delta.type == "text_delta":
